@@ -1,0 +1,50 @@
+/* Emberline Circuit — page chrome. The game itself is drawn on the canvas;
+   this stylesheet only centres it on a dusk backdrop and hides the fallback
+   note once the script has booted. */
+html,
+body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  background: #17100c;
+}
+
+body {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: "Trebuchet MS", "Segoe UI", Verdana, sans-serif;
+  overflow: hidden;
+}
+
+#stage {
+  position: relative;
+  line-height: 0;
+}
+
+#game {
+  display: block;
+  width: min(100vw, 160vh);
+  height: auto;
+  max-height: 100vh;
+  background: #d9a05b;
+  box-shadow: 0 0 60px rgba(0, 0, 0, 0.8);
+  cursor: default;
+}
+
+#fallback {
+  display: none;
+  position: absolute;
+  inset: auto 0 12px 0;
+  text-align: center;
+  color: #f5e6c8;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+body.nojs #fallback {
+  display: block;
+}
+
+/* The canvas keeps its own 1280x800 coordinate space; the browser scales it.
+   Nothing here may load over the network: no webfonts, no images. */
