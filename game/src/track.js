@@ -64,8 +64,10 @@ export function buildArcLengths(samples) {
 }
 
 export class Track {
-  constructor() {
-    this.samples = buildCentreline(TRACK_POINTS);
+  // `points` is the circuit's centreline control points: Emberline by
+  // default, Mirrorline when the title screen picks the mirrored circuit.
+  constructor(points = TRACK_POINTS) {
+    this.samples = buildCentreline(points);
     this.count = this.samples.length;
     this.arc = buildArcLengths(this.samples);
     this.length = this.arc[this.count];

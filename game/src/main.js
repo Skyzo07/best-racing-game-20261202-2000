@@ -11,6 +11,7 @@ import {
   WORLD_H,
   RACE_LAPS,
   CARS,
+  TRACKS,
   CAMERA,
   COUNTDOWN_STEP_MS,
   GRID_SPACING_X,
@@ -40,7 +41,11 @@ function fmtTime(t) {
 const canvas = document.getElementById('game');
 document.body.classList.remove('nojs');
 
-const track = new Track();
+// The active circuit: Emberline by default, Mirrorline when the title
+// screen picks it. `track` is a `let` because switching circuits swaps
+// the whole Track — the renderer, the game state and the debug hooks all
+// read it through useTrack, never a stale copy.
+let track = new Track(TRACKS[0].points);
 const renderer = new Renderer(canvas, track);
 const input = new Input(canvas);
 const sound = new Sound();
@@ -51,6 +56,7 @@ const game = {
   screen: 'title',
   track,
   raceLaps: RACE_LAPS,
+  selectedTrack: 0,
   cars: [],
   player: null,
   drivers: [],
@@ -62,6 +68,10 @@ const game = {
   muted: false,
   banner: null,
   driftFlash: 0,
+  driftActive: false,
+  driftStart: 0,
+  driftPopup: null,
+  shake: 0,
   finishAt: null,
   // The camera: overview (whole circuit) on the title and results screens,
   // a zoomed follow view in the race. Main owns the target; the renderer
@@ -92,6 +102,30 @@ const game = {
     { label: 'RACE AGAIN', primary: true, x: 380, y: 590, w: 260, h: 56 },
     { label: 'CHANGE CAR', primary: false, x: 640, y: 590, w: 260, h: 56 },
   ];
+  // Title-screen circuit pills, between the car cards and START RACE.
+  const pillW = 176;
+  const pillGap = 16;
+  const pillX0 = (VIEW_W - (pillW * TRACKS.length + pillGap * (TRACKS.length - 1))) / 2;
+  game.trackPills = TRACKS.map((t, i) => ({
+    index: i,
+    label: t.name.toUpperCase(),
+    x: pillX0 + i * (pillW + pillGap),
+    y: 542,
+    w: pillW,
+    h: 26,
+  }));
+}
+
+// Switch circuits from the title screen (or the probe): rebuild the track,
+// re-point the renderer and the game state at it, and re-park the grid.
+function useTrack(i) {
+  const next = ((i % TRACKS.length) + TRACKS.length) % TRACKS.length;
+  if (next === game.selectedTrack && game.track === track) return;
+  game.selectedTrack = next;
+  track = new Track(TRACKS[next].points);
+  renderer.track = track;
+  game.track = track;
+  if (game.screen === 'title') buildCars();
 }
 
 // Grid slots: two rows of two behind the start line, facing down the
@@ -144,6 +178,9 @@ function buildCars() {
   game.countdownStep = 0;
   game.banner = null;
   game.driftFlash = 0;
+  game.driftActive = false;
+  game.driftPopup = null;
+  game.shake = 0;
   game.finishAt = null;
   game.results = null;
   // Every car starts just behind the line with the mid-lap flag clear, so
@@ -322,11 +359,15 @@ function buildResults() {
 const debugDriver = new RivalDriver(game.player || new Car(CARS[0], 0, 0, 0), 0);
 const api = {
   game,
-  track,
+  get track() {
+    return track;
+  },
   state() {
     const p = game.player;
     return {
       screen: game.screen,
+      track: TRACKS[game.selectedTrack].id,
+      camScale: game.cam.scale,
       lap: p ? p.lap : 0,
       displayLap: p ? Math.min(p.lap + 1, RACE_LAPS) : 1,
       position: p ? p.position : 4,
@@ -345,6 +386,10 @@ const api = {
   },
   selectCar(i) {
     game.selectedCar = clamp(i, 0, CARS.length - 1);
+  },
+  // Switch circuits (0 Emberline, 1 Mirrorline) — the probe's second-track race.
+  selectTrack(i) {
+    useTrack(i);
   },
   // Drive the player's car with the rival brain for `seconds` of game
   // time: the probe's full-race playthrough, through the same physics.
@@ -424,6 +469,23 @@ function stepAll(playerDrive, dt) {
   const p = game.player;
   const pEvents = stepCar(p, playerDrive, dt);
   if (p.drifting) game.driftFlash = 1;
+  // A wall scrape shakes the frame: the scrape reads without sound.
+  if (p.scraping) game.shake = Math.min(1, game.shake + 0.5);
+  game.shake = Math.max(0, game.shake - dt * 2.2);
+  // A drift that ends with real points pops its score over the car, so the
+  // drift reads in the frame instead of only in a corner of the HUD.
+  if (p.drifting && !game.driftActive) {
+    game.driftActive = true;
+    game.driftStart = p.driftScore;
+  }
+  if (!p.drifting && game.driftActive) {
+    game.driftActive = false;
+    const gain = Math.round(p.driftScore - game.driftStart);
+    if (gain >= 5) {
+      game.driftPopup = { text: `+${gain} DRIFT`, x: p.x, y: p.y, until: game.raceTime + 1.1 };
+    }
+  }
+  if (game.driftPopup && game.raceTime > game.driftPopup.until) game.driftPopup = null;
   for (const driver of game.drivers) {
     const car = driver.car;
     if (car.finished) {
@@ -467,11 +529,23 @@ function updateTitle(dt) {
   if (input.wasPressed('Digit3')) game.selectedCar = 2;
   if (input.wasPressed('Digit4')) game.selectedCar = 3;
   if (input.wasPressed('Enter')) startRace();
+  if (input.wasPressed('KeyT')) {
+    useTrack(game.selectedTrack + 1);
+    sound.ensure();
+    sound.beep(660, 0.07, 'sine', 0.1);
+  }
   for (const card of game.carCards) {
     if (input.clickedIn(card)) {
       game.selectedCar = card.index;
       sound.ensure();
       sound.beep(740, 0.08, 'sine', 0.1);
+    }
+  }
+  for (const pill of game.trackPills) {
+    if (input.clickedIn(pill)) {
+      useTrack(pill.index);
+      sound.ensure();
+      sound.beep(660, 0.07, 'sine', 0.1);
     }
   }
   // The grid on the title screen shows the picked car at the back; rebuild
@@ -530,8 +604,12 @@ function updateResults() {
   }
 }
 
-// The camera: overview on the title and results screens, a smooth
-// follow-cam in the race that looks a little way ahead of the car.
+// The camera: overview on the title and results screens, a wide overview
+// during the countdown (most of the circuit in one frame, the grid on the
+// start straight), then a smooth swoop in to the follow-cam at GO — the
+// scale glides instead of snapping, so the start feels like a start. At
+// top speed the view pulls back a touch, and again when the player crosses
+// the line, so the flag and the field behind it are in the frame.
 function updateCamera(dt) {
   const cam = game.cam;
   if (game.screen === 'title' || game.screen === 'results') {
@@ -542,10 +620,35 @@ function updateCamera(dt) {
     return;
   }
   const p = game.player;
-  const s = CAMERA.raceScale;
+  if (game.screen === 'countdown') {
+    // Snap to the wide shot at the start of the countdown, then hold it:
+    // the cover shot is taken during the countdown, so the framing must
+    // be settled, not still gliding in from the title overview.
+    if (game.countdownT < 100) {
+      cam.cx = CAMERA.overviewX;
+      cam.cy = CAMERA.overviewY;
+      cam.scale = CAMERA.overviewScale;
+      renderer.setView(cam.scale, cam.cx, cam.cy);
+      return;
+    }
+    const k = Math.min(1, CAMERA.smooth * dt);
+    cam.cx += (CAMERA.overviewX - cam.cx) * k;
+    cam.cy += (CAMERA.overviewY - cam.cy) * k;
+    const ks = Math.min(1, CAMERA.zoomRate * dt);
+    cam.scale += (CAMERA.overviewScale - cam.scale) * ks;
+    renderer.setView(cam.scale, cam.cx, cam.cy);
+    return;
+  }
+  const spd = Math.hypot(p.vx, p.vy);
+  // Target scale: race view, a touch wider at top speed, wider still once
+  // the player has finished, so the flag and the chasers stay visible.
+  let targetScale = CAMERA.raceScale - Math.min(CAMERA.speedZoom, (p.kmh / 260) * CAMERA.speedZoom);
+  if (p.finished) targetScale = CAMERA.finishScale;
+  const ks = Math.min(1, CAMERA.zoomRate * dt);
+  cam.scale += (targetScale - cam.scale) * ks;
+  const s = cam.scale;
   const halfW = VIEW_W / (2 * s);
   const halfH = VIEW_H / (2 * s);
-  const spd = Math.hypot(p.vx, p.vy);
   const look = spd > 40 ? CAMERA.lookAhead : 0;
   const tx = clamp(p.x + (spd > 40 ? (p.vx / spd) * look : 0), halfW, WORLD_W - halfW);
   const ty = clamp(p.y + (spd > 40 ? (p.vy / spd) * look : 0), halfH, WORLD_H - halfH);
@@ -558,7 +661,6 @@ function updateCamera(dt) {
     cam.cx += (tx - cam.cx) * k;
     cam.cy += (ty - cam.cy) * k;
   }
-  cam.scale = s;
   renderer.setView(cam.scale, cam.cx, cam.cy);
 }
 

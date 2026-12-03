@@ -32,7 +32,29 @@ export class RivalDriver {
     this.time += dt;
     const car = this.car;
     const speed = Math.abs(car.speed);
-    const look = AI.lookaheadBase + speed * AI.lookaheadPerSpeed;
+
+    // Off the road, the race waits: steer for the asphalt just ahead
+    // instead of the far racing line, so a wide corner exit costs a tenth
+    // of a second instead of a crawl through the sand at 40% pace. (The
+    // old code only did this once the car had nearly stopped, so a rival
+    // could wallow at 50 km/h for a whole sector — Mirrorline's S-curves
+    // and sweeper kept two rivals out there for seconds at a time.)
+    if (car.offTrack) {
+      const home = track.pointAhead(car.index, 160);
+      const wantHome = Math.atan2(home[1] - car.y, home[0] - car.x);
+      return {
+        throttle: 0.8,
+        brake: 0,
+        steer: clamp(angleDiff(wantHome, car.angle) * 2.4, -1, 1),
+        handbrake: false,
+      };
+    }
+
+    let look = AI.lookaheadBase + speed * AI.lookaheadPerSpeed;
+    // A tight corner ahead shortens the look: aiming 800 px past a
+    // hairpin cuts the corner and runs the car wide off the outside.
+    const cornerNear = track.curvatureAhead(car.index, look * 0.8);
+    look = look * (1 - 0.45 * cornerNear);
 
     // The aim point: the centreline ahead, shifted sideways by this
     // driver's wandering line so rivals don't stack up single file.
@@ -70,18 +92,6 @@ export class RivalDriver {
     if (speed < target) throttle = 1;
     else if (speed > target + 40) brake = 1;
     else if (corner > AI.brakeCorner && speed > cornerTop * 0.8) brake = 0.7;
-
-    // Never reverse on purpose; if beached in the sand, steer back to road.
-    if (speed < 30 && car.offTrack) {
-      const home = track.nearest(car.x, car.y, car.index);
-      const homeAngle = Math.atan2(home.tangent[1], home.tangent[0]);
-      return {
-        throttle: 0.6,
-        brake: 0,
-        steer: clamp(angleDiff(homeAngle, car.angle) * 2, -1, 1),
-        handbrake: false,
-      };
-    }
 
     return { throttle, brake, steer, handbrake: false };
   }

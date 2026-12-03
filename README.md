@@ -4,7 +4,7 @@
 
 # Emberline Circuit
 
-A top-down desert grand prix for the [best racing game bounty](https://make.fun/c/best-racing-game-20261202-2000): three laps around a dusk circuit with a hairpin that punishes late braking, S-curves that reward commitment, and three rivals who stay on your tail for the whole race. Pick one of four cars — each with its own silhouette and handling — and beat the field to the flag.
+A top-down desert grand prix for the [best racing game bounty](https://make.fun/c/best-racing-game-20261202-2000): three laps around a dusk circuit with a hairpin that punishes late braking, S-curves that reward commitment, and three rivals who stay on your tail for the whole race. Pick one of four cars — each with its own silhouette and handling — and one of two circuits, and beat the field to the flag. The countdown holds a wide shot of the whole circuit, then swoops in at GO; at speed the frame pulls back and speed lines streak the edges, and a wall scrape shakes the screen.
 
 Built for the make.fun best-racing-game competition (entry: Emberline Circuit).
 
@@ -19,6 +19,7 @@ Open `game/index.html` in a desktop browser (or run `node serve.ts` and open htt
 | `←` `→` / `A` `D` | Steer |
 | `SPACE` | Handbrake — break the tail loose and drift |
 | `1`–`4` or click | Pick a car on the title screen |
+| `T` or click | Pick a circuit: Emberline or Mirrorline |
 | `ENTER` or click `START RACE` | Start the race |
 | `R` | Restart the race |
 | `P` / `Esc` | Pause |
@@ -26,9 +27,13 @@ Open `game/index.html` in a desktop browser (or run `node serve.ts` and open htt
 
 ## The race
 
-- **The circuit** — a closed desert loop: a long start straight, a fast turn 1, a tight top-right hairpin, S-curves across the top, a big left sweeper, and a final corner back onto the straight. Red-and-white curbs mark every corner. A minimap in the corner always shows the whole track and where every car is.
+Measured headlessly (Playwright, real keyboard/mouse): a full 3-lap race
+runs 73 s with a 22.7 s best lap, the field inside 3.5 s at the flag, and
+zero console errors or network requests. The second circuit races in 72.6 s.
+
+- **The circuits** — two, on the title screen. Emberline: a long start straight, a fast turn 1, a tight top-right hairpin, S-curves across the top, a big left sweeper, and a final corner back onto the straight. Mirrorline is Emberline mirrored left-to-right, so every corner bites the other way and rewards a different car. Red-and-white curbs mark every corner. A minimap in the corner always shows the whole track and where every car is.
 - **The cars** — Comet (balanced), Dune Fox (quick off the line, sticks in the curves), Vortex GT (fastest on the straights, loosest in the corners), Sprocket (steady open-wheeler). Top speed, acceleration and grip all differ, and so does the way each one slides.
-- **The racing** — a 3-2-1 light start, 3 laps, live positions, lap and best-lap times, a race timer, a speed readout, and a progress bar for the whole field. Rivals follow the racing line, brake for the corners, and rubber-band just enough to keep the field close. Run wide into the sand and you slow down; scrape the runoff wall and you spark. Drift through a corner and the tyres leave marks — and points.
+- **The racing** — a 3-2-1 light start from a wide shot of the whole circuit that swoops in at GO, 3 laps, live positions, lap and best-lap times, a race timer, a speed readout, and a progress bar for the whole field. Rivals follow the racing line, brake for the corners, and rubber-band just enough to keep the field close. Run wide into the sand and you slow down; scrape the runoff wall and you spark — and the frame shakes. Drift through a corner and the tyres leave marks, smoke trails, and the points pop up over the car. Past 170 km/h the view pulls back and speed lines streak the screen edges.
 - **The finish** — cross the line after lap 3 for the results table: positions, best laps, times and gaps, and your drift score.
 
 ## Sound

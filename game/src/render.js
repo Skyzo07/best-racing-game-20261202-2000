@@ -9,7 +9,7 @@
 // the race it follows the player, zoomed in, looking a little way ahead
 // down the road, so the cars read large and the speed reads in the frame.
 
-import { VIEW_W, VIEW_H, WORLD_W, WORLD_H } from './config.js';
+import { VIEW_W, VIEW_H, WORLD_W, WORLD_H, CAMERA } from './config.js';
 
 function fmtTime(t) {
   if (t === null || t === undefined || !Number.isFinite(t)) return '--:--.--';
@@ -408,6 +408,75 @@ export class Renderer {
     ctx.restore();
   }
 
+  // Speed lines: short streaks at the screen's edges, along the car's
+  // direction of travel, that fade in past 170 km/h — speed you can see
+  // in the frame, with no sound and no extra asset.
+  drawSpeedLines(ctx, g) {
+    const p = g.player;
+    if (g.screen !== 'race' || p.kmh < 170) return;
+    const strength = Math.min(1, (p.kmh - 170) / 90);
+    const spd = Math.hypot(p.vx, p.vy) || 1;
+    const dx = p.vx / spd;
+    const dy = p.vy / spd;
+    ctx.save();
+    ctx.strokeStyle = `rgba(255, 246, 230, ${0.5 * strength})`;
+    ctx.lineWidth = 2.5;
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 16; i++) {
+      // A deterministic scatter per frame, so the streaks shimmer instead
+      // of jumping: seeded on the race clock, not on Math.random.
+      const seed = Math.sin((g.raceTime * 7 + i * 2.7) * 12.9898) * 43758.5453;
+      const frac = seed - Math.floor(seed);
+      const edge = i % 4;
+      const along = frac * (edge < 2 ? VIEW_W : VIEW_H);
+      const inset = 14 + ((i * 53) % 46);
+      let x;
+      let y;
+      if (edge === 0) {
+        x = along;
+        y = inset;
+      } else if (edge === 1) {
+        x = along;
+        y = VIEW_H - inset;
+      } else if (edge === 2) {
+        x = inset;
+        y = along;
+      } else {
+        x = VIEW_W - inset;
+        y = along;
+      }
+      const len = 26 + strength * 42;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x - dx * len, y - dy * len);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // The drift score, floating over the car while it slides and popping
+  // once when the slide ends — the drift reads in the frame, not only in
+  // the HUD's corner.
+  drawDriftScore(ctx, g) {
+    const p = g.player;
+    const popup = g.driftPopup;
+    if (g.screen !== 'race') return;
+    ctx.save();
+    ctx.textAlign = 'center';
+    if (p.drifting) {
+      const gain = Math.max(0, Math.round(p.driftScore - g.driftStart));
+      ctx.fillStyle = '#ffd23e';
+      ctx.font = 'bold 24px "Trebuchet MS", Verdana, sans-serif';
+      ctx.fillText(`DRIFT +${gain}`, this.w2sx(p.x), this.w2sy(p.y) - 52);
+    } else if (popup) {
+      const fade = Math.min(1, (popup.until - g.raceTime) / 0.5);
+      ctx.fillStyle = `rgba(255, 210, 62, ${fade})`;
+      ctx.font = 'bold 30px "Trebuchet MS", Verdana, sans-serif';
+      ctx.fillText(popup.text, this.w2sx(popup.x), this.w2sy(popup.y) - 52);
+    }
+    ctx.restore();
+  }
+
   // ---- HUD and screens (screen space) ----
 
   panel(ctx, x, y, w, h, alpha = 0.82) {
@@ -540,7 +609,7 @@ export class Renderer {
     ctx.textAlign = 'right';
     ctx.fillStyle = 'rgba(245, 234, 210, 0.75)';
     ctx.font = '15px "Trebuchet MS", Verdana, sans-serif';
-    ctx.fillText(g.muted ? 'M — sound off' : 'M — sound on', 1264, 122);
+    ctx.fillText(g.muted ? 'M — sound off' : 'M — sound on', 1248, 122);
   }
 
   drawCountdown(ctx, g) {
@@ -642,6 +711,19 @@ export class Renderer {
       ctx.fillText(words.slice(0, mid).join(' '), card.x + card.w / 2, card.y + 252);
       ctx.fillText(words.slice(mid).join(' '), card.x + card.w / 2, card.y + 270);
     }
+    // Circuit pills: two tracks, one tap to switch. The picked one is gold.
+    for (const pill of g.trackPills) {
+      const sel = pill.index === g.selectedTrack;
+      ctx.fillStyle = sel ? 'rgba(255, 210, 62, 0.92)' : 'rgba(16, 12, 10, 0.85)';
+      roundRect(ctx, pill.x, pill.y, pill.w, pill.h, 13);
+      ctx.fill();
+      ctx.strokeStyle = sel ? '#ffffff' : 'rgba(255, 210, 62, 0.4)';
+      ctx.lineWidth = sel ? 2 : 1.5;
+      ctx.stroke();
+      ctx.fillStyle = sel ? '#17100c' : '#f5ead2';
+      ctx.font = 'bold 14px "Trebuchet MS", Verdana, sans-serif';
+      ctx.fillText(`TRACK · ${pill.label}`, pill.x + pill.w / 2, pill.y + 18);
+    }
     // Start button.
     const b = g.startButton;
     ctx.fillStyle = '#e8442e';
@@ -655,8 +737,8 @@ export class Renderer {
     ctx.fillText('START RACE  ▶', b.x + b.w / 2, b.y + 40);
     ctx.fillStyle = '#cbbd9d';
     ctx.font = '17px "Trebuchet MS", Verdana, sans-serif';
-    ctx.fillText('W / ↑ accelerate · S / ↓ brake · ← → steer · SPACE handbrake · R restart · P pause · M sound', 640, 752);
-    ctx.fillText('Click a car, or press 1–4, then ENTER or click START RACE.', 640, 778);
+    ctx.fillText('W / ↑ accelerate · S / ↓ brake · ← → steer · SPACE handbrake · T track · R restart · P pause · M sound', 640, 752);
+    ctx.fillText('Click a car or a track, or press 1–4 / T, then ENTER or click START RACE.', 640, 778);
   }
 
   // A small top-down car sketch for the title cards, reusing the shapes.
@@ -769,17 +851,28 @@ export class Renderer {
   }
 
   // The frame: desert, track, marks, particles, cars, then the HUD and
-  // whichever screen sits on top.
+  // whichever screen sits on top. A wall scrape shakes the world layers
+  // only — the HUD stays steady, so it never slides off the road.
   draw(g) {
     const ctx = this.ctx;
     ctx.clearRect(0, 0, VIEW_W, VIEW_H);
+    ctx.save();
+    if (g.shake > 0.02) {
+      const s = g.shake * CAMERA.shakeMax;
+      ctx.translate((Math.random() - 0.5) * 2 * s, (Math.random() - 0.5) * 2 * s);
+    }
     this.drawDesert(ctx);
     this.drawTrack(ctx);
     this.drawMarks(ctx, g.marks);
     this.drawParticles(ctx, g.particles);
     const ordered = [...g.cars].sort((a, b) => a.y - b.y);
     for (const car of ordered) this.drawCar(ctx, car, car === g.player);
-    if (g.screen === 'race' || g.screen === 'countdown' || g.screen === 'paused' || g.screen === 'results') {
+    this.drawDriftScore(ctx, g);
+    ctx.restore();
+    this.drawSpeedLines(ctx, g);
+    // The results screen carries its own table over the whole circuit, so
+    // the race HUD stays off it — no timer panel behind the headline.
+    if (g.screen === 'race' || g.screen === 'countdown' || g.screen === 'paused') {
       this.drawHud(ctx, g);
     }
     if (g.screen === 'title') this.drawTitle(ctx, g);

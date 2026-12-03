@@ -42,6 +42,19 @@ export const TRACK_HALF_WIDTH = 130; // asphalt half-width in world px
 export const RUNOFF = 375; // sand beyond the asphalt before the soft wall
 export const START_INDEX = 0; // spline sample where the start line sits
 
+// A second circuit for free: Emberline mirrored left-to-right. A mirror is
+// an isometry, so the road keeps its length and never self-intersects —
+// but every corner now bites the other way, so the two tracks drive
+// differently and reward different cars. Same code path, new track to learn.
+export const TRACKS = [
+  { id: 'emberline', name: 'Emberline', points: TRACK_POINTS },
+  {
+    id: 'mirrorline',
+    name: 'Mirrorline',
+    points: TRACK_POINTS.map(([x, y]) => [WORLD_W - x, y]),
+  },
+];
+
 // Four cars, four silhouettes, four ways to drive the same circuit.
 // topSpeed is in km/h as the HUD shows it; the physics converts it.
 export const CARS = [
@@ -124,8 +137,11 @@ export const AI = {
   lookaheadBase: 380, // px ahead on the racing line, grows with speed
   lookaheadPerSpeed: 0.9,
   brakeCorner: 0.62, // brake when the corner ahead is tighter than this
-  rubberBand: 0.07, // target-speed swing by gap to the player (7%)
-  skill: [0.995, 0.985, 0.965], // per-rival pace factor (rivals, in grid order)
+  // The rubber band is the field's glue: a rival far ahead of the player
+  // eases off, one far behind digs in. 11% keeps the whole field inside a
+  // few seconds for the full race instead of stringing out.
+  rubberBand: 0.11, // target-speed swing by gap to the player (11%)
+  skill: [0.995, 0.985, 0.975], // per-rival pace factor (rivals, in grid order)
   wobble: 0.05, // how much each rival wanders off the perfect line
 };
 
@@ -140,9 +156,20 @@ export const GRID_SPACING_Y = 120;
 export const GRID_BACK_OFFSET = 110;
 
 // The camera: how much of the world the race view shows, and how far
-// ahead of the car it looks.
+// ahead of the car it looks. The countdown holds a wide overview — most of
+// the circuit in one frame, the grid on the start straight — and at GO it
+// swoops in to the follow view, so the start feels like a start and the
+// cover shot shows a track you can recognise, not one bend of it.
 export const CAMERA = {
   raceScale: 0.8,
   lookAhead: 190,
   smooth: 4.5, // per second, how fast the camera catches the car
+  overviewScale: 0.36, // countdown wide shot: the WHOLE circuit in one
+  // frame, the grid on the start straight above the progress bar
+  overviewX: 2300, // overview centre: the full loop fits with a margin
+  overviewY: 1400,
+  zoomRate: 1.4, // per second, how fast the scale glides after GO
+  speedZoom: 0.08, // how much the view pulls back at top speed
+  finishScale: 0.58, // pull back when the player crosses the line
+  shakeMax: 7, // px of screen shake at full scrape
 };
