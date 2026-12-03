@@ -42,6 +42,7 @@ export class Car {
     this.driftScore = 0;
     this.position = 4;
     this.gapToLeader = 0;
+    this.gapAhead = 0;
     this.distanceDriven = 0;
   }
 
@@ -77,6 +78,7 @@ export class Car {
     this.driftScore = 0;
     this.position = 4;
     this.gapToLeader = 0;
+    this.gapAhead = 0;
     this.distanceDriven = 0;
   }
 

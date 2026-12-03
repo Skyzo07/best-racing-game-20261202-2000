@@ -42,6 +42,29 @@ export const TRACK_HALF_WIDTH = 130; // asphalt half-width in world px
 export const RUNOFF = 375; // sand beyond the asphalt before the soft wall
 export const START_INDEX = 0; // spline sample where the start line sits
 
+// A third circuit, Dunebreak — a genuinely different shape, not a mirror:
+// a long bottom straight, a tight top-right hairpin, a diagonal middle
+// straight, a left kink and a big left sweeper back onto the straight. The
+// lap is shorter (~8,300 px vs Emberline's ~10,000), so it races punchier:
+// less time to recover from a bad hairpin, more laps in the same fight.
+// Verified with entry-work/dunebreak-check.mjs: closest non-adjacent
+// approach 1,002 px, so the lap math never snaps branches.
+export const DUNE_POINTS = [
+  [1870, 2155], // 0 start / finish, bottom straight
+  [3050, 2155], // 1 bottom straight
+  [3680, 1970], // 2 turn 1, turn-in
+  [3960, 1400], // 3 right straight
+  [3760, 780], // 4 hairpin entry
+  [3150, 580], // 5 hairpin apex, top-right
+  [2580, 760], // 6 hairpin exit
+  [2100, 1150], // 7 diagonal, middle straight
+  [1500, 1000], // 8 left kink
+  [1050, 1350], // 9 sweeper entry
+  [640, 1750], // 10 big left sweeper — clear of the straight below
+  [780, 2080], // 11 final corner entry
+  [1250, 2155], // 12 final corner — back onto the straight
+];
+
 // A second circuit for free: Emberline mirrored left-to-right. A mirror is
 // an isometry, so the road keeps its length and never self-intersects —
 // but every corner now bites the other way, so the two tracks drive
@@ -53,6 +76,7 @@ export const TRACKS = [
     name: 'Mirrorline',
     points: TRACK_POINTS.map(([x, y]) => [WORLD_W - x, y]),
   },
+  { id: 'dunebreak', name: 'Dunebreak', points: DUNE_POINTS },
 ];
 
 // Four cars, four silhouettes, four ways to drive the same circuit.
@@ -138,10 +162,10 @@ export const AI = {
   lookaheadPerSpeed: 0.9,
   brakeCorner: 0.62, // brake when the corner ahead is tighter than this
   // The rubber band is the field's glue: a rival far ahead of the player
-  // eases off, one far behind digs in. 11% keeps the whole field inside a
+  // eases off, one far behind digs in. 12% keeps the whole field inside a
   // few seconds for the full race instead of stringing out.
-  rubberBand: 0.11, // target-speed swing by gap to the player (11%)
-  skill: [0.995, 0.985, 0.975], // per-rival pace factor (rivals, in grid order)
+  rubberBand: 0.12, // target-speed swing by gap to the player (12%)
+  skill: [0.995, 0.985, 0.98], // per-rival pace factor (rivals, in grid order)
   wobble: 0.05, // how much each rival wanders off the perfect line
 };
 

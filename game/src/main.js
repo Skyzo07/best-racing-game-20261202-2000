@@ -71,6 +71,10 @@ const game = {
   driftActive: false,
   driftStart: 0,
   driftPopup: null,
+  overtake: null,
+  overtakeCount: 0,
+  prevPlayerPos: 4,
+  lastOvertakeAt: -99,
   shake: 0,
   finishAt: null,
   // The camera: overview (whole circuit) on the title and results screens,
@@ -180,6 +184,10 @@ function buildCars() {
   game.driftFlash = 0;
   game.driftActive = false;
   game.driftPopup = null;
+  game.overtake = null;
+  game.overtakeCount = 0;
+  game.prevPlayerPos = 4;
+  game.lastOvertakeAt = -99;
   game.shake = 0;
   game.finishAt = null;
   game.results = null;
@@ -217,10 +225,27 @@ function updatePositions() {
       ? RACE_LAPS * track.length
       : track.raceDistance(car.lap, car.index);
   });
+  // The gap to the car ahead, in seconds — the position tower's numbers,
+  // and the overtake flash's trigger. Progress, not sortKey: a finished
+  // car's sortKey carries a synthetic bonus that would read as a 25 s gap
+  // to a rival a car-length behind it at the flag.
+  sorted.forEach((car, i) => {
+    car.gapAhead = i === 0 ? 0 : (sorted[i - 1].progress - car.progress) / Math.max(60, Math.abs(car.speed));
+  });
   const leader = sorted[0];
   const p = game.player;
   p.gapToLeader =
     leader === p ? 0 : (leader.sortKey - p.sortKey) / Math.max(60, Math.abs(p.speed));
+  // A position gained reads in the frame for a second — but never more
+  // than once every three seconds, so a wheel-to-wheel swap does not spam.
+  if (game.screen === 'race' && p.position < game.prevPlayerPos) {
+    if (game.raceTime - game.lastOvertakeAt > 3) {
+      game.overtake = { text: `P${p.position} — OVERTAKE!`, until: game.raceTime + 1.2 };
+      game.overtakeCount += 1;
+      game.lastOvertakeAt = game.raceTime;
+    }
+  }
+  game.prevPlayerPos = p.position;
 }
 
 // A car crossed the start line forward after passing mid-lap: a lap done.
@@ -367,6 +392,7 @@ const api = {
     return {
       screen: game.screen,
       track: TRACKS[game.selectedTrack].id,
+      trackName: TRACKS[game.selectedTrack].name,
       camScale: game.cam.scale,
       lap: p ? p.lap : 0,
       displayLap: p ? Math.min(p.lap + 1, RACE_LAPS) : 1,
@@ -378,6 +404,9 @@ const api = {
       lastLap: p ? p.lastLap : null,
       driftScore: p ? Math.round(p.driftScore) : 0,
       offTrack: p ? p.offTrack : false,
+      overtakes: game.overtakeCount,
+      gaps: game.cars.map((c) => ({ driver: c.driver, pos: c.position, gap: +(c.gapAhead || 0).toFixed(2) })),
+      decorKinds: [...new Set(track.decor.map((d) => d.kind))],
       cars: game.cars.map((c) => ({ driver: c.driver, lap: c.lap, pos: c.position, finished: c.finished })),
     };
   },
@@ -426,6 +455,69 @@ const api = {
     p.prevIndex = idx;
     p.seenMid = true;
     p.lapStart = game.raceTime;
+  },
+  // Stage a wheel-to-wheel duel for the cover shot: lap 2, start straight,
+  // the player hunting the leader with two rivals on the tail — a real
+  // render of the game's own code, with lap histories seeded from the
+  // probe's measured laps (~23 s), the same honest staging as the other
+  // shots. The straight, not the S-curves: at 195 km/h an unsteered car
+  // leaves the road in half a second, and the cover must show a race, not
+  // a car in the sand.
+  stageDuel() {
+    const p = game.player;
+    const t = track;
+    game.raceTime = 40.2;
+    p.lap = 1;
+    p.lapTimes = [23.1];
+    p.bestLap = 22.68;
+    p.lastLap = 23.1;
+    p.lapStart = 17.1;
+    p.driftScore = 64;
+    // Player on the start straight (sample ~60), rolling at 195 km/h.
+    const idx = 60;
+    const pt = t.samples[idx];
+    const q = t.samples[(idx + 1) % t.count];
+    p.x = pt[0];
+    p.y = pt[1];
+    p.angle = Math.atan2(q[1] - pt[1], q[0] - pt[0]);
+    p.vx = Math.cos(p.angle) * 464;
+    p.vy = Math.sin(p.angle) * 464;
+    p.index = idx;
+    p.prevIndex = idx;
+    p.seenMid = true;
+    // The leader 70 px ahead, a car-length to the left; a third car 130 px
+    // back on the tail; the fourth 260 px back — the whole field in one
+    // frame, so the position tower reads a tight four-car battle.
+    const rivals = game.cars.filter((c) => c !== p);
+    const spots = [
+      { ahead: 70, side: -28, best: 22.9 },
+      { ahead: -130, side: 30, best: 23.4 },
+      { ahead: -260, side: -30, best: 23.8 },
+    ];
+    rivals.slice(0, 3).forEach((car, k) => {
+      const sp = spots[k];
+      const a = t.pointAhead(idx, sp.ahead);
+      const b = t.pointAhead(idx, sp.ahead + 10);
+      const tx = b[0] - a[0];
+      const ty = b[1] - a[1];
+      const len = Math.hypot(tx, ty) || 1;
+      const nx = -ty / len;
+      const ny = tx / len;
+      car.x = a[0] + nx * sp.side;
+      car.y = a[1] + ny * sp.side;
+      car.angle = Math.atan2(ty, tx);
+      car.vx = Math.cos(car.angle) * 460;
+      car.vy = Math.sin(car.angle) * 460;
+      const near = t.nearest(car.x, car.y, 0);
+      car.index = near.index;
+      car.prevIndex = near.index;
+      car.lap = 1;
+      car.bestLap = sp.best;
+      car.lastLap = sp.best;
+      car.lapStart = 17.1;
+      car.seenMid = true;
+    });
+    updatePositions();
   },
   teleport(x, y) {
     const p = game.player;

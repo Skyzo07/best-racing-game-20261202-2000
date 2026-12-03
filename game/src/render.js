@@ -142,6 +142,53 @@ export class Renderer {
       const x = this.w2sx(item.x);
       const y = this.w2sy(item.y);
       const sz = item.size * s;
+      if (item.kind === 'grandstand') {
+        // A stand full of race-day crowd: rows of coloured dots under a
+        // striped roof, the long side parallel to the road it faces.
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(item.spin);
+        const W = 190 * s;
+        const D = 62 * s;
+        ctx.fillStyle = '#5c3a22';
+        ctx.fillRect(-W, -D, W * 2, D * 2);
+        ctx.fillStyle = '#c93a2e';
+        ctx.fillRect(-W, -D, W * 2, 16 * s);
+        ctx.fillStyle = '#f5f2e8';
+        for (let k = 0; k < 8; k++) ctx.fillRect(-W + k * (W * 2 / 8), -D, (W * 2 / 8) / 2, 16 * s);
+        const palette = ['#f5ead2', '#e8442e', '#1fa8a0', '#ffd23e', '#7b4fd0', '#f2a007'];
+        for (let row = 0; row < 5; row++) {
+          for (let col = 0; col < 16; col++) {
+            const seed = Math.sin((item.x * 0.37 + col * 12.9898 + row * 78.233) * 1.7) * 43758.5453;
+            const frac = seed - Math.floor(seed);
+            ctx.fillStyle = palette[Math.floor(frac * palette.length)];
+            ctx.beginPath();
+            ctx.arc(-W + 16 * s + col * ((W * 2 - 32 * s) / 15), -D + 28 * s + row * 10 * s, 3.2 * s, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+        ctx.restore();
+        continue;
+      }
+      if (item.kind === 'billboard') {
+        // A sponsor board on a post, text kept screen-horizontal so it
+        // always reads — the race-day colour the desert otherwise lacks.
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.fillStyle = '#3a2c1c';
+        ctx.fillRect(-2 * s, 0, 4 * s, 42 * s);
+        ctx.fillStyle = item.color;
+        ctx.fillRect(-115 * s, -72 * s, 230 * s, 58 * s);
+        ctx.strokeStyle = '#f5f2e8';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(-115 * s, -72 * s, 230 * s, 58 * s);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = `bold ${26 * s}px "Trebuchet MS", Verdana, sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.fillText(item.text, 0, -32 * s);
+        ctx.restore();
+        continue;
+      }
       ctx.save();
       ctx.translate(x, y);
       ctx.rotate(item.spin);
@@ -260,6 +307,42 @@ export class Renderer {
       for (let col = 0; col < cols; col++) {
         ctx.fillStyle = (r + col) % 2 ? '#151515' : '#f5f2e8';
         ctx.fillRect(-half + col * cw, -ch + r * ch, cw, ch);
+      }
+    }
+    ctx.restore();
+    // Start gantry: a beam across the road just before the line, carrying
+    // the circuit's name, and a waving checkered flag on a pole at each
+    // end of the line — a finish line with a gantry over it means something.
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(ang);
+    ctx.fillStyle = '#22242a';
+    ctx.fillRect(-47, -half - 26, 26, (half + 26) * 2);
+    ctx.fillStyle = '#ffd23e';
+    ctx.fillRect(-47, -half - 26, 26, 5);
+    ctx.fillRect(-47, half + 21, 26, 5);
+    ctx.save();
+    ctx.translate(-34, 0);
+    ctx.rotate(-Math.PI / 2);
+    ctx.fillStyle = '#f5f2e8';
+    ctx.font = `bold ${20 * s}px "Trebuchet MS", Verdana, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.fillText('EMBERLINE', 0, 7 * s);
+    ctx.restore();
+    // Flags: poles at both ends of the line, checkered cloth waving on
+    // the race clock.
+    const wave = Math.sin((this.animT || 0) * 6) * 4;
+    for (const side of [-1, 1]) {
+      const py = side * (half + 34);
+      ctx.fillStyle = '#d8d2c2';
+      ctx.beginPath();
+      ctx.arc(0, py, 4, 0, Math.PI * 2);
+      ctx.fill();
+      for (let r2 = 0; r2 < 3; r2++) {
+        for (let c2 = 0; c2 < 5; c2++) {
+          ctx.fillStyle = (r2 + c2) % 2 ? '#151515' : '#f5f2e8';
+          ctx.fillRect(6 + c2 * 6, py - 9 + r2 * 6 + (side < 0 ? -wave : wave) * (c2 / 4), 6, 6);
+        }
       }
     }
     ctx.restore();
@@ -543,6 +626,25 @@ export class Renderer {
     ctx.fillStyle = '#f5ead2';
     ctx.font = 'bold 22px "Trebuchet MS", Verdana, sans-serif';
     ctx.fillText(`P${p.position}  of  4`, 30, 82);
+    // Position tower: the live battle, with the gap to the car ahead —
+    // the race's drama, readable in every screenshot, not just the table.
+    const tower = [...g.cars].sort((a, b) => a.position - b.position);
+    this.panel(ctx, 16, 112, 196, 34 + tower.length * 30);
+    ctx.fillStyle = '#cbbd9d';
+    ctx.font = 'bold 13px "Trebuchet MS", Verdana, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText('FIELD', 30, 134);
+    tower.forEach((car, i) => {
+      const y = 160 + i * 30;
+      ctx.fillStyle = car.color;
+      ctx.fillRect(30, y - 11, 12, 12);
+      ctx.fillStyle = car === p ? '#ffd23e' : '#f5ead2';
+      ctx.font = (car === p ? 'bold ' : '') + '17px "Trebuchet MS", Verdana, sans-serif';
+      ctx.fillText(`P${car.position} ${car.driver}`, 48, y);
+      ctx.textAlign = 'right';
+      ctx.fillText(car.position === 1 ? 'LEADER' : `+${car.gapAhead.toFixed(1)}`, 198, y);
+      ctx.textAlign = 'left';
+    });
     // Top-centre: race time, last and best laps.
     this.panel(ctx, 490, 14, 300, 86);
     ctx.textAlign = 'center';
@@ -597,6 +699,13 @@ export class Renderer {
       ctx.fillStyle = `rgba(255, 210, 62, ${Math.min(1, g.driftFlash)})`;
       ctx.font = 'bold 22px "Trebuchet MS", Verdana, sans-serif';
       ctx.fillText(`DRIFT  +${Math.round(p.driftScore)}`, 30, 740);
+    }
+    // Overtake flash: a position gained reads in the frame for a second.
+    if (g.overtake && g.raceTime < g.overtake.until) {
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#7ee787';
+      ctx.font = 'bold 28px "Trebuchet MS", Verdana, sans-serif';
+      ctx.fillText(g.overtake.text, 640, 134);
     }
     // Off-track warning.
     if (p.offTrack && g.screen === 'race') {
@@ -661,7 +770,7 @@ export class Renderer {
     ctx.fillText('C I R C U I T', 640, 182);
     ctx.fillStyle = '#e8b06a';
     ctx.font = '20px "Trebuchet MS", Verdana, sans-serif';
-    ctx.fillText('Three laps. Four cars. One hairpin that punishes late braking.', 640, 216);
+    ctx.fillText('Three circuits. Four cars. Three laps — one hairpin that punishes late braking.', 640, 216);
     // Car cards.
     const cards = g.carCards;
     for (const card of cards) {
@@ -855,6 +964,7 @@ export class Renderer {
   // only — the HUD stays steady, so it never slides off the road.
   draw(g) {
     const ctx = this.ctx;
+    this.animT = g.raceTime; // the flags wave on the race clock
     ctx.clearRect(0, 0, VIEW_W, VIEW_H);
     ctx.save();
     if (g.shake > 0.02) {

@@ -77,7 +77,12 @@ export class Track {
   }
 
   // Desert dressing: cacti, rocks and tyre stacks scattered outside the
-  // asphalt, kept clear of the road so they never block a car.
+  // asphalt, kept clear of the road so they never block a car — plus the
+  // race-day structures: grandstands, billboards and tyre walls at fixed
+  // fractions of the lap, pushed radially outward from the loop's centre
+  // until they sit clear of every leg (the S-curves' legs run close, so a
+  // blind offset could plant a billboard on the next straight — the
+  // nearest() guard below is what keeps that from happening).
   placeDecor() {
     const rnd = mulberry32(20261202);
     const items = [];
@@ -96,6 +101,54 @@ export class Track {
         size: 10 + rnd() * 16,
         spin: rnd() * Math.PI * 2,
       });
+    }
+    // A point a fraction of the way round the lap, pushed outward from the
+    // loop's centre until it is clear of the road by `clear` px.
+    const offRoad = (frac, offset, clear) => {
+      const i = Math.floor(frac * this.count) % this.count;
+      const pt = this.samples[i];
+      const q = this.samples[(i + 1) % this.count];
+      const ang = Math.atan2(q[1] - pt[1], q[0] - pt[0]);
+      let dx = pt[0] - WORLD_W / 2;
+      let dy = pt[1] - WORLD_H / 2;
+      const dl = Math.hypot(dx, dy) || 1;
+      dx /= dl;
+      dy /= dl;
+      let d = offset;
+      let x = pt[0] + dx * d;
+      let y = pt[1] + dy * d;
+      for (let tries = 0; tries < 4 && this.nearest(x, y).dist < this.halfWidth + clear; tries++) {
+        d += 130;
+        x = pt[0] + dx * d;
+        y = pt[1] + dy * d;
+      }
+      return { x, y, angle: ang };
+    };
+    // Grandstands: one beside the start straight (the crowd watches the
+    // launch), one outside the hairpin (the crowd watches the braking).
+    for (const frac of [0.03, 0.38]) {
+      const p = offRoad(frac, this.halfWidth + 260, 90);
+      items.push({ ...p, kind: 'grandstand', size: 30, spin: p.angle });
+    }
+    // Billboards around the lap, each facing the road it advertises to.
+    const ads = [
+      { frac: 0.14, text: 'EMBERLINE', color: '#e8442e' },
+      { frac: 0.58, text: 'DESERT GP', color: '#1fa8a0' },
+      { frac: 0.74, text: 'TURBO COLA', color: '#7b4fd0' },
+      { frac: 0.9, text: 'DRIFT KING', color: '#f2a007' },
+    ];
+    for (const ad of ads) {
+      const p = offRoad(ad.frac, this.halfWidth + 200, 80);
+      items.push({ ...p, kind: 'billboard', text: ad.text, color: ad.color, size: 30, spin: p.angle });
+    }
+    // Tyre walls at corner exits: three stacks in a row, just off the road.
+    for (const frac of [0.3, 0.47, 0.66, 0.82]) {
+      const p = offRoad(frac, this.halfWidth + 55, 20);
+      const ax = Math.cos(p.angle);
+      const ay = Math.sin(p.angle);
+      for (let k = -1; k <= 1; k++) {
+        items.push({ x: p.x + ax * k * 55, y: p.y + ay * k * 55, kind: 'tyres', size: 16, spin: 0 });
+      }
     }
     return items;
   }
